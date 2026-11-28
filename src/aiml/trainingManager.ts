@@ -1,6 +1,6 @@
 import * as gameState from './gameState'
 import * as inputEncoder from './inputEncoder'
-import { MAX_SHOTS, NETWORKS, SimulationState } from "../config";
+import { MAX_SHOTS, SimulationState } from "../config";
 import { Simulation } from "../simulation";
 import { Controller } from "./controller";
 import { Evolution } from "./evolution";
@@ -18,9 +18,11 @@ export class TrainingManager {
   shots: number[] = [];
   finished: boolean[] = [];
   pauseUntil: number = 0;
+  maxShots: number;
 
-  constructor(evolution: Evolution) {
+  constructor(evolution: Evolution, maxShots: number = MAX_SHOTS) {
     this.evolution = evolution;
+    this.maxShots = maxShots;
     for (let i = 0; i < this.evolution.population.length; i++) {
       this.simulations.push(new Simulation());
       this.controllers.push(new Controller(this.simulations[i]));
@@ -41,7 +43,7 @@ export class TrainingManager {
           const individual = this.evolution.population[i];
           this.evolution.calculateFitness(individual, simulation.shotStats);
 
-          if (this.shots[i] >= MAX_SHOTS) {
+          if (this.shots[i] >= this.maxShots) {
             this.finishEvaluation(i);
           } else {
             simulation.state = SimulationState.READY;
@@ -85,7 +87,7 @@ export class TrainingManager {
       this.evolution.population.forEach(candidate => this.evolution.evaluateCandidate(candidate));
     
       console.log("Generation: ", this.evolution.generation + 1);
-      console.log("Generation fitness: ", this.evolution.totalFitness / NETWORKS);
+      console.log("Generation fitness: ", this.evolution.totalFitness / this.evolution.population.length);
       console.log("Best fitness: ", this.evolution.bestFitness);
       // console.log("Accepted: " + this.evolution.accepted + " ~~~ Average: ", (this.evolution.totalFitness / NETWORKS));
       console.log("================================");

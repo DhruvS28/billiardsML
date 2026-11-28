@@ -11,6 +11,7 @@ export const networkArch: NetworkArchitecture = {
 export const NETWORKS = 100;
 export const MAX_SHOTS = 10;
 export const ELITE_COUNT = 5;
+export const MUTATION_CHANCE = 0.22 // % chance
 
 // Other various constants
 

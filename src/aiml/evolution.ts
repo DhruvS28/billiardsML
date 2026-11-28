@@ -1,4 +1,4 @@
-import { ELITE_COUNT, NETWORKS } from '../config';
+import { ELITE_COUNT, MUTATION_CHANCE } from '../config';
 import type { Individual, NetworkArchitecture } from '../interfaces';
 import { NeuralNetwork } from './neuralNetwork'
 
@@ -15,10 +15,18 @@ export class Evolution {
   bestIndividual: Individual | null = null;
   bestFitness: number = -Infinity;
 
-  mutationProbability: number = 0.25 // % chance
+  mutationProbability: number;
+  eliteCount: number;
 
 
-  constructor(populationSize: number, networkArch: NetworkArchitecture) {
+  constructor(
+    populationSize: number,
+    networkArch: NetworkArchitecture,
+    eliteCount: number = ELITE_COUNT,
+    mutationProbability: number = MUTATION_CHANCE
+  ) {
+    this.eliteCount = eliteCount;
+    this.mutationProbability = mutationProbability;
     for (let i = 0; i < populationSize; i++) {
       this.population.push({ network: new NeuralNetwork(networkArch), fitness: 0 });
     }
@@ -121,11 +129,11 @@ export class Evolution {
   // population-based neuroevolution.
   evaluateGeneration() {
     const elitePopulation = [...this.population]
-      .sort((a, b) => b.fitness - a.fitness).splice(0, ELITE_COUNT);
+      .sort((a, b) => b.fitness - a.fitness).splice(0, this.eliteCount);
     const newPopulation = elitePopulation.map(elite => ({ network: elite.network.clone(), fitness: 0 }));
 
-    for (let i = 0; i < (NETWORKS - ELITE_COUNT); i++) {
-      const parent = newPopulation[Math.floor(Math.random() * ELITE_COUNT)];
+    for (let i = 0; i < (this.population.length - elitePopulation.length); i++) {
+      const parent = newPopulation[Math.floor(Math.random() * elitePopulation.length)];
       newPopulation.push(this.createCandidate(parent));
     }
     this.population = newPopulation;

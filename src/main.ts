@@ -1,40 +1,42 @@
 import './style.scss'
 import Phaser from 'phaser';
 import Matter from 'matter-js';
-import { BALL_CONFIG, networkArch, NETWORKS, POCKET_SIZE, SimulationState, TABLE_CONFIG, tableSizes } from './config';
+import { BALL_CONFIG, ELITE_COUNT, MAX_SHOTS, MUTATION_CHANCE, networkArch, NETWORKS, POCKET_SIZE, SimulationState, TABLE_CONFIG, tableSizes } from './config';
 import { Evolution } from "./aiml/evolution";
-import { TrainingManager } from './aiml/trainingManager'
-
+import { TrainingManager } from './aiml/trainingManager';
+import { loadTrainingSession, restoreTrainingSession, saveTrainingSession } from './aiml/trainingSessionStorage';
+import { bindTrainingSettings, type TrainingSettings } from './trainingSettingsControls';
 
 const base = import.meta.env.BASE_URL
 
 class GameScene extends Phaser.Scene {
   graphics!: Phaser.GameObjects.Graphics;
 
-  cueBall!: Phaser.Physics.Matter.Image;
   cueBallSprite!: Phaser.GameObjects.Image;
-  objectBalls!: Phaser.Physics.Matter.Image[];
   objectBallsSprites!: Phaser.GameObjects.Image[];
 
   isProjecting: boolean = false;
   projectionLine!: Phaser.GameObjects.Graphics;
   isTraining: boolean = false;
 
-  scoreDisplay!: HTMLElement | null;
-  score: number = 0;
-  shots: number = 0;
+  generationDisplay!: HTMLOutputElement;
+  pocketedBallsDisplay!: HTMLOutputElement;
 
-  networkArch = networkArch;
-  evolution = new Evolution(NETWORKS, this.networkArch);
-  trainingManager = new TrainingManager(this.evolution);
+  trainingSettings: TrainingSettings = {
+    networkCount: NETWORKS,
+    maxShots: MAX_SHOTS,
+    eliteCount: ELITE_COUNT,
+    mutationChance: MUTATION_CHANCE
+  };
+  evolution!: Evolution;
+  trainingManager!: TrainingManager;
 
   constructor() {
     super('scene-game');
+    this.createTrainingEngine();
   }
 
   preload() {
-
-
     this.load.image('bg', `${base}assets/BilliardKit/Billiards Table Big.png`);
     this.load.image('cueBall', `${base}assets/BilliardKit/Ball-White.png`);
     this.load.image('tableBorder', `${base}assets/BilliardKit/Table Border.png`);
@@ -43,22 +45,120 @@ class GameScene extends Phaser.Scene {
       this.load.image(`b${i}`, `${base}assets/BilliardKit/b${i}.png`);
     }
   }
-  create() {
 
+  create() {
     this.graphics = this.add.graphics();
     this.add.image(0, 0, 'bg').setOrigin(0, 0).setDisplaySize(tableSizes.width, tableSizes.height);
 
-    // this.scoreDisplay = document.querySelector('.scoreBoard');
     this.renderGraphics();
     this.renderTable();
+    this.setupStatusDisplay();
 
     this.cueHitLogic();
 
-    document.querySelector("#beginTraining")?.addEventListener("click", () => { this.isTraining = !this.isTraining });
-    document.querySelector("#resetBtn")?.addEventListener("click", () => { this.resetTable(); this.isTraining = false });
+    this.setupActionButtons();
+    this.setupTrainingControls();
+    this.setupSessionControls();
+  }
+
+  setupActionButtons() {
+    const trainButton = document.querySelector<HTMLButtonElement>("#beginTraining");
+    const resetButton = document.querySelector<HTMLButtonElement>("#resetBtn");
+
+    if (!trainButton || !resetButton) {
+      throw new Error("Training action buttons are missing from the page.");
+    }
+
+    trainButton.addEventListener("click", () => {
+      this.isTraining = !this.isTraining;
+    });
+    resetButton.addEventListener("click", () => {
+      this.isTraining = false;
+      this.resetTable();
+    });
+  }
+
+  setupSessionControls() {
+    const saveButton = document.querySelector<HTMLButtonElement>("#saveTraining");
+    const loadButton = document.querySelector<HTMLButtonElement>("#loadTraining");
+
+    if (!saveButton || !loadButton) {
+      throw new Error("Training session controls are missing from the page.");
+    }
+
+    saveButton.addEventListener("click", () => {
+      try {
+        saveTrainingSession(this.evolution);
+      } catch (error) {
+        console.error("Could not save the training session.", error);
+      }
+    });
+
+    loadButton.addEventListener("click", () => {
+      try {
+        const session = loadTrainingSession(networkArch);
+        if (!session) {
+          console.info("No saved training session found in this tab.");
+          return;
+        }
+
+        this.isTraining = false;
+        this.createTrainingEngine();
+        restoreTrainingSession(this.evolution, session, networkArch);
+        this.resetTable();
+        this.updateStatusDisplay();
+      } catch (error) {
+        console.error("Could not load the training session.", error);
+      }
+    });
+  }
+
+  setupStatusDisplay() {
+    const generationDisplay = document.querySelector<HTMLOutputElement>("#generationValue");
+    const pocketedBallsDisplay = document.querySelector<HTMLOutputElement>("#pocketedBallsValue");
+
+    if (!generationDisplay || !pocketedBallsDisplay) {
+      throw new Error("Game status displays are missing from the page.");
+    }
+
+    this.generationDisplay = generationDisplay;
+    this.pocketedBallsDisplay = pocketedBallsDisplay;
+    this.updateStatusDisplay();
+  }
+
+  updateStatusDisplay() {
+    const generation = String(this.evolution.generation + 1);
+    const pocketedBalls = String(this.trainingManager.visualize.pocketedBalls.size);
+
+    if (this.generationDisplay.value !== generation) {
+      this.generationDisplay.value = generation;
+    }
+    if (this.pocketedBallsDisplay.value !== pocketedBalls) {
+      this.pocketedBallsDisplay.value = pocketedBalls;
+    }
+  }
+
+  createTrainingEngine() {
+    this.evolution = new Evolution(
+      this.trainingSettings.networkCount,
+      networkArch,
+      this.trainingSettings.eliteCount,
+      this.trainingSettings.mutationChance
+    );
+    this.trainingManager = new TrainingManager(this.evolution, this.trainingSettings.maxShots);
+  }
+
+  setupTrainingControls() {
+    bindTrainingSettings(this.trainingSettings, settings => {
+      this.isTraining = false;
+      this.trainingSettings = settings;
+      this.createTrainingEngine();
+      this.resetTable();
+    });
   }
 
   update() {
+    this.updateStatusDisplay();
     if (Date.now() < this.trainingManager.pauseUntil) return;
 
     this.trainingManager.simulations.forEach(sim => sim.update(16.667)); // matter-js recommended for 60 fps
@@ -76,12 +176,8 @@ class GameScene extends Phaser.Scene {
       sprite.setVisible(!this.trainingManager.visualize.pocketedBalls.has(body));
     });
 
-    if (this.isTraining) {
-      this.trainingManager.updateTraining()
-    }
-
+    if (this.isTraining) this.trainingManager.updateTraining();
   }
-
 
   renderGraphics() {
     this.graphics.lineStyle(20, 0x654321, 1);
@@ -107,19 +203,17 @@ class GameScene extends Phaser.Scene {
       'cueBall'
     ).setDisplaySize(BALL_CONFIG.radius * 2, BALL_CONFIG.radius * 2);
 
-
-    this.objectBallsSprites = [];
-    this.objectBallsSprites = this.trainingManager.visualize.objectBalls.map((ball, index) => {
-      return this.add.image(
+    this.objectBallsSprites = this.trainingManager.visualize.objectBalls.map((ball, index) =>
+      this.add.image(
         ball.position.x,
         ball.position.y,
         `b${index + 1}`
-      ).setDisplaySize(BALL_CONFIG.radius * 2, BALL_CONFIG.radius * 2);
-    });
+      ).setDisplaySize(BALL_CONFIG.radius * 2, BALL_CONFIG.radius * 2)
+    );
   }
 
   cueHitLogic() {
-    let startx: number, starty: number;
+    let startX: number, startY: number;
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.isTraining) return;
@@ -129,16 +223,15 @@ class GameScene extends Phaser.Scene {
         return;
       }
 
-      startx = pointer.downX;
-      starty = pointer.downY;
+      startX = pointer.downX;
+      startY = pointer.downY;
       this.isProjecting = true;
     });
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       if (!this.isProjecting) return;
-      this.showProjectedPath(startx, starty, pointer.x, pointer.y);
+      this.showProjectedPath(startX, startY, pointer.x, pointer.y);
     });
-
 
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       if (!this.isProjecting) {
@@ -147,8 +240,8 @@ class GameScene extends Phaser.Scene {
       this.isProjecting = false;
       this.projectionLine?.clear();
 
-      const dx = startx - pointer.upX;
-      const dy = starty - pointer.upY;
+      const dx = startX - pointer.upX;
+      const dy = startY - pointer.upY;
 
       const shot = new Phaser.Math.Vector2(dx, dy);
       const dragDistance = shot.length();
@@ -175,7 +268,6 @@ class GameScene extends Phaser.Scene {
         objectBallsPocketed: 0
       };
     });
-
   }
 
   stopAllBalls() {
@@ -204,20 +296,21 @@ class GameScene extends Phaser.Scene {
   resetTable() {
     this.trainingManager.visualize.resetSimulation();
     this.cueBallSprite.destroy();
-    this.objectBallsSprites.forEach((ball) => ball.destroy());
+    this.objectBallsSprites.forEach(ball => ball.destroy());
     this.renderTable();
-    this.shots = 0;
-    // this.scoreDisplay!.textContent = `Score: ${this.score}`;
-  };
+  }
+}
 
-
+const canvas = document.querySelector<HTMLCanvasElement>("#gameCanvas");
+if (!canvas) {
+  throw new Error("The game canvas is missing from the page.");
 }
 
 const config = {
   type: Phaser.WEBGL,
   width: tableSizes.width,
   height: tableSizes.height,
-  canvas: document.getElementById('gameCanvas') as HTMLCanvasElement,
+  canvas,
   disableVisibilityChange: true,
   physics: {
     default: 'matter',
