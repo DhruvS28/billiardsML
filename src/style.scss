@@ -1,10 +1,10 @@
 :root {
   --text: #181818;
   --text-h: #08060d;
-  --bg: #303f31;
+  --bg: #3f604e;
   --border: #007700;
   --code-bg: #f4f3ec;
-  --accent: #aa3bff;
+  --accent: #005926;
   --accent-bg: rgba(170, 59, 255, 0.1);
   --accent-border: rgba(170, 59, 255, 0.5);
   --social-bg: rgba(244, 243, 236, 0.5);
@@ -24,6 +24,7 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-weight: bold;
 
   @media (max-width: 1024px) {
     font-size: 16px;
@@ -73,8 +74,71 @@ main {
   align-items: center;
 }
 
+#gameStatus {
+  display: flex;
+  justify-content: space-between;
+  max-width: 700px;
+  margin: 0 auto 8px;
+  padding: 8px 14px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
 #gameCanvas {
-  border: 2px solid var(--border);
+  border: 0px solid var(--border);
   display: flex;
   z-index: 1;
+}
+
+.actionBtns {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding-top: 20px;
+
+  button {
+    padding: 10px;
+    width: 120px;
+    border-radius: 10px;
+    border: 1px solid black;
+    font-weight: bold;
+    background-color: var(--accent);
+  }
+}
+
+#trainingControls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 24px;
+  max-width: 700px;
+  margin: 20px auto 0;
+  padding: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 10px;
+}
+
+.trainingControlsNote {
+  flex: 1 0 100%;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.trainingControl {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+  }
+
+  input {
+    width: 100%;
+    accent-color: #007f32;
+  }
 }
